@@ -56,7 +56,7 @@ t.words.forEach(function (w) {
 });
 assert.strictEqual(G.faceCount(g5, t.place.DIAGONAL), 3, 'DIAGONAL must span 3 faces');
 TUT.steps.forEach(function (s) {
-  assert(['word', 'note', 'hint', 'dot', 'end'].indexOf(s.type) >= 0, 'unknown step ' + s.type);
+  assert(['word', 'note', 'hint', 'drag', 'dot', 'end'].indexOf(s.type) >= 0, 'unknown step ' + s.type);
   if (s.type === 'word') assert(t.place[s.word], 'step word not in saying: ' + s.word);
   if (s.type === 'note' && s.point) assert(t.place[s.point.split(':')[1].toUpperCase()], 'note points at unknown word ' + s.point);
 });

@@ -39,6 +39,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes rp{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.5);opacity:0}}
 #finger svg{position:absolute;left:-16px;top:-6px;animation:tap 1.4s ease-in-out infinite}
 @keyframes tap{0%,100%{transform:translate(3px,6px)}40%{transform:translate(0,0)}}
+#finger.swipe svg{animation:swipe 1.8s ease-in-out infinite}
+#finger.swipe .rp{display:none}
+@keyframes swipe{0%{transform:translate(-46px,0);opacity:0}15%{opacity:1}75%{transform:translate(46px,-6px);opacity:1}100%{transform:translate(46px,-6px);opacity:0}}
 #bar{position:absolute;left:0;right:0;bottom:22px;height:64px;display:none;align-items:center;justify-content:space-between;padding:0 28px;z-index:3}
 #stage[data-m=start] #bar,#stage[data-m=play] #bar,#stage.th #bar{display:flex}
 #stage.th #bcards,#stage.th #bhelp{visibility:hidden}

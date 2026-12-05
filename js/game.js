@@ -489,7 +489,7 @@ function startTutorial() {
   Snd.wake(); var geo = geos[5], t = G.buildTutorial(geo, TUT);
   cube = { saying: { id: 'tut', tier: 2, trad: 'jp', text: TUT.saying, by: '' }, tier: { n: 5 }, geo: geo, N: 5, letters: t.letters, place: t.place, words: t.words, tokens: t.tokens, found: [], startCell: null, flash: null, hintCell: -1, hintUntil: 0, tut: true, lastProg: performance.now() };
   curTrad = 'jp'; Snd.setScale('jp'); camPlay(); setMode('tut');
-  tut = { i: 0, phase: 'start', target: -1, fingerOn: false, point: null, dots: false, adv: false, t0: 0, y0: 0, p0: 0 };
+  tut = { i: 0, phase: 'start', target: -1, fingerOn: false, point: null, dots: false, free: false, adv: false, t0: 0, y0: 0, p0: 0 };
   renderSaying(); setView(yaw = -0.6, pitch = 0.5); tutRun();
 }
 function tutLater(ms, fn) { var tok = tut; setTimeout(function () { if (mode === 'tut' && tut === tok) fn(); }, ms); }
@@ -516,8 +516,9 @@ function tutRun() {
   capText(s.text || '');
   if (s.type === 'note') { tut.point = tutPointer(s.point); tut.fingerOn = !!tut.point; tutLater(s.ms || 2000, function () { tutNext(); }); }
   else if (s.type === 'hint') { updateHint(); tut.point = function () { return elPoint($('bhint'), 0.5); }; tut.fingerOn = true; }
+  else if (s.type === 'drag') { tut.free = true; tut.y0 = yaw; tut.p0 = pitch; tut.point = function () { return { x: CX + 10, y: CY + 20 }; }; tut.fingerOn = true; }
   else if (s.type === 'dot') { tut.dots = true; tut.y0 = yaw; tut.p0 = pitch; tut.point = s.dot === 'tilt' ? tiltDot : ringDot; tut.fingerOn = true; }
-  else if (s.type === 'end') { tut.dots = false; tutLater(s.ms || 900, tutDone); }
+  else if (s.type === 'end') { tut.dots = false; tut.free = false; tutLater(s.ms || 900, tutDone); }
   else tutNext();
 }
 // views for following a word across faces: the middle of each later face, ending on the last letter
@@ -561,13 +562,14 @@ function tutHint() {
   cube.hintCell = a; cube.hintUntil = performance.now() + 6000;
   animateTo(v.yaw, softPitch(v), 800, function () { tutNext(); });
 }
-// dot steps: move on once the player has turned / tilted far enough, or after a short wait
+// drag / dot steps: move on once the player has turned far enough, or after autoNextMs (if set)
 function tutDotCheck() {
   var s = TUT.steps[tut.i];
-  if (!s || s.type !== 'dot' || tut.adv) return;
-  var moved = s.dot === 'tilt' ? Math.abs(wrapPi(pitch - tut.p0)) : Math.abs(yaw - tut.y0);
-  var dragging = drag && (drag.type === 'ring' || drag.type === 'tilt');
-  if (moved >= (s.needDeg || 90) * Math.PI / 180 || (!dragging && now - tut.t0 > (s.autoNextMs || 4000))) tutNext(400);
+  if (!s || (s.type !== 'dot' && s.type !== 'drag') || tut.adv) return;
+  var dy = Math.abs(yaw - tut.y0), dp = Math.abs(wrapPi(pitch - tut.p0));
+  var moved = s.type === 'drag' ? dy + dp : s.dot === 'tilt' ? dp : dy;
+  var timedOut = s.autoNextMs > 0 && !drag && now - tut.t0 > s.autoNextMs;
+  if (moved >= (s.needDeg || 90) * Math.PI / 180 || timedOut) tutNext(400);
 }
 function tutDone() {
   var first = !SAVE.tutorial; SAVE.tutorial = true; save(); capOff(); stage.classList.remove('th');
@@ -587,6 +589,7 @@ function hit(x, y) {
   return best;
 }
 function tutDots() { return mode === 'tut' && tut && tut.dots; }
+function tutFree() { return mode === 'tut' && tut && tut.free; } // the cube can be dragged from the drag step on
 function controlsActive() { return !anim && (mode === 'play' || tutDots()); }
 function yawSign() { return R[4] >= 0 ? 1 : -1; }
 function angRing(p) { return Math.atan2(p.x - CX, -(p.y - CY)); }
@@ -608,7 +611,7 @@ cv.addEventListener('pointermove', function (e) {
     else if (drag.type === 'tilt') { var al = Math.atan2(-(p.y - CY), p.x - CX); pitch = wrapPi(pitch + wrapPi(al - drag.a)); drag.a = al; }
     else {
       if (!drag.moved && Math.hypot(p.x - drag.x0, p.y - drag.y0) > 7) drag.moved = true;
-      if (drag.moved && (mode === 'play' || mode === 'start')) {
+      if (drag.moved && (mode === 'play' || mode === 'start' || tutFree())) {
         var dx = p.x - drag.x, dy = p.y - drag.y;
         var ys = yawSign(); yaw += dx * 0.0125 * ys; pitch = wrapPi(pitch + dy * 0.0125);
         vyaw = dx * 0.0125 * ys * 0.6 + vyaw * 0.4; vpitch = dy * 0.0125 * 0.6 + vpitch * 0.4; drag.last = performance.now();
@@ -690,7 +693,7 @@ function frame(t) {
     if (u >= 1) { var cb = anim.cb; anim = null; if (cb) cb(); }
   } else if (!drag || !drag.moved || drag.type !== 'cube') {
     if (mode === 'start' || mode === 'tier') { yaw += 0.003 + vyaw; pitch = wrapPi(pitch + vpitch); vyaw *= 0.95; vpitch *= 0.95; }
-    else if (mode === 'play' && Math.abs(vyaw) + Math.abs(vpitch) > 0.0004) { yaw += vyaw; pitch = wrapPi(pitch + vpitch); vyaw *= 0.94; vpitch *= 0.94; }
+    else if ((mode === 'play' || tutFree()) && Math.abs(vyaw) + Math.abs(vpitch) > 0.0004) { yaw += vyaw; pitch = wrapPi(pitch + vpitch); vyaw *= 0.94; vpitch *= 0.94; }
   }
   /* emerge */
   if (mode === 'emerge' && emerge) {
@@ -732,7 +735,7 @@ function frame(t) {
     if (tut.point) { pp = tut.point(); vis = !!pp; }
     else { var cell = cube.geo.cells[tut.target]; pp = projD(cell.p, cube.N); vis = FD[cell.f] > 0.2; }
     if (pp) { fg.style.left = pp.x + 'px'; fg.style.top = pp.y + 'px'; }
-    fg.classList.toggle('on', vis);
+    fg.classList.toggle('on', vis); fg.classList.toggle('swipe', TUT.steps[tut.i] && TUT.steps[tut.i].type === 'drag');
   } else fg.classList.remove('on');
 }
 

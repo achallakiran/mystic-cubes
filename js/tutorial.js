@@ -14,6 +14,8 @@
 //            note  a caption shown for `ms`; `point` aims the finger ('saying:WORD').
 //            hint  waits for the hint button (free in the tutorial); the cube turns
 //                  to the first letter of the next word.
+//            drag  the player drags the cube itself; moves on after `needDeg` degrees
+//                  of turning (and after `autoNextMs`, if given; leave it out to wait).
 //            dot   'turn' (inner ring) or 'tilt' (outer ring). Moves on after the
 //                  player drags `needDeg` degrees, or after `autoNextMs`.
 //            end   final caption, then the tutorial closes.
@@ -38,8 +40,9 @@
       { type: 'word', word: 'DIAGONAL', sweep: true,
         first: 'Words run in any straight line. Tap the first letter of DIAGONAL',
         last: 'Follow it round three faces, then tap the last letter' },
-      { type: 'dot', dot: 'turn', text: 'Prefer buttons? Drag the inner dot to turn', needDeg: 90, autoNextMs: 4000 },
-      { type: 'dot', dot: 'tilt', text: 'Drag the outer dot to tilt', needDeg: 45, autoNextMs: 4000 },
+      { type: 'drag', text: 'Drag the cube to rotate it', needDeg: 60 },
+      { type: 'dot', dot: 'turn', text: 'Or drag the inner dot to turn', needDeg: 90, autoNextMs: 4000 },
+      { type: 'dot', dot: 'tilt', text: 'And the outer dot to tilt', needDeg: 45, autoNextMs: 4000 },
       { type: 'end', text: 'Well done', ms: 900 }
     ]
   };
