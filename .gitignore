@@ -1,0 +1,19 @@
+# Dependencies (restored with `npm ci`)
+node_modules/
+
+# Generated: `npm run build` copies the game into www/ for the iOS app
+www/
+
+# Local Xcode build output and logs
+build/
+build-*/
+*.log
+DerivedData/
+xcuserdata/
+
+# Old Capacitor 7 backups (kept locally only)
+ios-cap7-backup-*/
+package*.cap7.backup.json
+
+# macOS
+.DS_Store
