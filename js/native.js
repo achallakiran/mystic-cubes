@@ -38,26 +38,29 @@
   };
 
   // ---------- ads ----------
-  var state = { started: false, ready: false, rewardedLoaded: false, interLoaded: false, busy: false };
-  var hooks = { pause: function () {}, resume: function () {} };
+  var state = { started: false, ready: false, failed: false, rewardedLoaded: false, interLoaded: false, busy: false };
+  var hooks = { pause: function () {}, resume: function () {}, change: function () {} };
+  function changed() { try { hooks.change(); } catch (e) {} }
 
   function loadRewarded() {
     if (!state.ready) return;
-    AdMob.prepareRewardVideoAd({ adId: AD.rewarded, isTesting: false, npa: state.npa })
-      .then(function () { state.rewardedLoaded = true; })
-      .catch(function (e) { state.rewardedLoaded = false; log('rewarded load failed', e && e.message); });
+    AdMob.prepareRewardVideoAd({ adId: AD.rewarded, isTesting: false })
+      .then(function () { state.rewardedLoaded = true; changed(); })
+      .catch(function (e) { state.rewardedLoaded = false; changed(); log('rewarded load failed', e && e.message); });
   }
   function loadInterstitial() {
     if (!state.ready) return;
-    AdMob.prepareInterstitial({ adId: AD.interstitial, isTesting: false, npa: state.npa })
+    AdMob.prepareInterstitial({ adId: AD.interstitial, isTesting: false })
       .then(function () { state.interLoaded = true; })
       .catch(function (e) { state.interLoaded = false; log('interstitial load failed', e && e.message); });
   }
 
-  // Consent (EU/UK form) first, then Apple's tracking prompt, then start the SDK and preload.
+  // Consent form (only where the law requires it, e.g. EU/UK), then start the SDK and preload.
+  // No App Tracking Transparency prompt: the game never asks to track, so ads are not
+  // personalised with the advertising identifier.
   function start() {
     if (!AdMob || state.started) return;
-    state.started = true;
+    state.started = true; changed();
     AdMob.requestConsentInfo()
       .then(function (info) {
         if (info.isConsentFormAvailable && info.status === 'REQUIRED') return AdMob.showConsentForm();
@@ -65,23 +68,16 @@
       })
       .then(function (info) {
         if (info && info.canRequestAds === false) throw new Error('consent: ads not allowed');
-        return AdMob.trackingAuthorizationStatus().then(function (t) {
-          if (t.status === 'notDetermined') return AdMob.requestTrackingAuthorization().then(function () { return AdMob.trackingAuthorizationStatus(); });
-          return t;
-        });
-      })
-      .then(function (t) {
-        state.npa = !(t && t.status === 'authorized'); // no tracking permission: non-personalised ads
         return AdMob.initialize({ initializeForTesting: USE_TEST_ADS });
       })
-      .then(function () { state.ready = true; loadRewarded(); loadInterstitial(); log('ads ready'); })
-      .catch(function (e) { log('ads unavailable:', e && e.message); });
+      .then(function () { state.ready = true; changed(); loadRewarded(); loadInterstitial(); log('ads ready'); })
+      .catch(function (e) { state.failed = true; changed(); log('ads unavailable:', e && e.message); });
   }
 
   // Rewarded ad: resolves true only if the player watched to the reward.
   function showRewarded() {
     if (!state.ready || state.busy) return Promise.resolve(false);
-    var go = state.rewardedLoaded ? Promise.resolve() : AdMob.prepareRewardVideoAd({ adId: AD.rewarded, isTesting: false, npa: state.npa });
+    var go = state.rewardedLoaded ? Promise.resolve() : AdMob.prepareRewardVideoAd({ adId: AD.rewarded, isTesting: false });
     state.busy = true; hooks.pause();
     return go
       .then(function () { state.rewardedLoaded = false; return AdMob.showRewardVideoAd(); })
@@ -106,6 +102,8 @@
     ads: {
       available: function () { return !!AdMob; },
       ready: function () { return state.ready; },
+      failed: function () { return state.failed; },
+      onChange: function (fn) { hooks.change = fn; },
       start: start,
       showRewarded: showRewarded,
       showInterstitial: showInterstitial,

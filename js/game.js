@@ -484,11 +484,19 @@ function softPitch(v) { return Math.abs(v.pitch) > 1.0 ? v.pitch * 0.9 : clamp(v
 // out of hints: in the app, offer a short ad for a hint; otherwise say how to earn one
 var noHintT = 0;
 function hintNote(t) { capText(t); clearTimeout(noHintT); noHintT = setTimeout(function () { if (mode === 'play') capOff(); }, 2600); }
+var adWanted = false; // the player asked for an ad while ads were still starting
 function noHints() {
   adsBegin();
   if (NATIVE && NATIVE.ads.ready()) { $('adask').classList.add('on'); return; }
+  if (adOffer()) { adWanted = true; hintNote('Getting an ad ready…'); return; } // opens by itself when ready
   $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420);
   hintNote('Complete a cube to earn a hint');
+}
+function adsChanged() {
+  updateHint();
+  if (!adWanted || !NATIVE) return;
+  if (NATIVE.ads.failed()) { adWanted = false; if (mode === 'play') hintNote('No ad right now. Complete a cube to earn a hint'); }
+  else if (NATIVE.ads.ready()) { adWanted = false; if (mode === 'play' && SAVE.hints.n <= 0) { capOff(); $('adask').classList.add('on'); } }
 }
 $('adno').addEventListener('click', function () { $('adask').classList.remove('on'); });
 $('adwatch').addEventListener('click', function () {
@@ -498,7 +506,15 @@ $('adwatch').addEventListener('click', function () {
     else hintNote('No ad right now. Complete a cube to earn a hint');
   });
 });
-function updateHint() { $('hn').textContent = SAVE.hints.n; $('bhint').classList.toggle('zero', SAVE.hints.n <= 0); }
+// Hint button: count badge; at 0 in the app it becomes a red AD button (dimmed while ads start).
+function adOffer() { return !!(NATIVE && NATIVE.ads.available() && !NATIVE.ads.failed()); }
+function updateHint() {
+  var n = SAVE.hints.n, b = $('bhint'), ad = n <= 0 && mode !== 'tut' && adOffer();
+  $('hn').textContent = n;
+  b.classList.toggle('ad', ad); b.classList.toggle('wait', ad && !NATIVE.ads.ready());
+  b.classList.toggle('zero', n <= 0 && !ad);
+  b.setAttribute('aria-label', ad ? 'watch an ad for a hint' : 'hint');
+}
 function useHint() {
   Snd.wake();
   if (mode === 'tut' && tut) { tutHint(); return; }
@@ -775,6 +791,7 @@ updateHint();
 goStart(); requestAnimationFrame(frame);
 if (NATIVE) {
   if (SAVE.adsAsked) NATIVE.ads.start(); // consent and tracking already answered: no prompts now
+  NATIVE.ads.onChange(adsChanged);
   NATIVE.ads.onPause(function () { Snd.pause(); });
   NATIVE.ads.onResume(function () { Snd.resume(); });
   // if iOS cleared the web storage, bring the save back from the app's durable copy

@@ -47,8 +47,6 @@
 	<!-- AdMob: Google's TEST app ID. Replace with your real AdMob App ID (ca-app-pub-...~...) before release. -->
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-3940256099942544~1458002511</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>This lets Mystic Cubes show ads that are more relevant to you. The game is the same either way.</string>
 	<!-- Google's SKAdNetwork IDs (developers.google.com/admob/ios/3p-skadnetworks, updated 30 Jan 2026) -->
 	<key>SKAdNetworkItems</key>
 	<array>
