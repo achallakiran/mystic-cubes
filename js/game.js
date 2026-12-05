@@ -117,7 +117,7 @@ function setMode(m) {
   var map = { start: 'start', tier: 'tier', pick: 'pickcap', done: 'done', cards: 'cards' };
   if (map[m]) $(map[m]).classList.add('on');
   bskip.style.display = m === 'tut' ? 'block' : 'none';
-  if (m !== 'tut') { capOff(); $('finger').classList.remove('on'); }
+  if (m !== 'tut') { capOff(); $('finger').classList.remove('on'); stage.classList.remove('th'); }
 }
 var bskip = document.createElement('button');
 bskip.id = 'bskip'; bskip.textContent = 'SKIP';
@@ -298,9 +298,9 @@ function renderSaying() {
   cube.tokens.forEach(function (t) {
     var lead = t.raw.match(/^[^A-Za-z]*/)[0], trail = t.raw.match(/[^A-Za-z]*$/)[0];
     if (!t.hunted) html += '<span class="w a">' + t.raw + '</span>';
-    else if (fm[t.core]) html += '<span class="w f' + (lastFoundWord === t.core ? '' : '') + '" style="color:' + COLORS[fm[t.core].ci % COLORS.length] + '">' + t.raw + '</span>';
-    else if (t.core === tg) html += '<span class="w g">' + t.raw + '</span>';
-    else html += '<span class="w b">' + lead + '<i style="width:' + (t.core.length * 0.62).toFixed(2) + 'em"></i>' + trail + '</span>';
+    else if (fm[t.core]) html += '<span data-w="' + t.core + '" class="w f' + (lastFoundWord === t.core ? '' : '') + '" style="color:' + COLORS[fm[t.core].ci % COLORS.length] + '">' + t.raw + '</span>';
+    else if (t.core === tg) html += '<span data-w="' + t.core + '" class="w g">' + t.raw + '</span>';
+    else html += '<span data-w="' + t.core + '" class="w b">' + lead + '<i style="width:' + (t.core.length * 0.62).toFixed(2) + 'em"></i>' + trail + '</span>';
   });
   $('saying').innerHTML = html;
 }
@@ -425,6 +425,7 @@ function softPitch(v) { return Math.abs(v.pitch) > 1.0 ? v.pitch * 0.9 : clamp(v
 function updateHint() { $('hn').textContent = SAVE.hints.n; $('bhint').classList.toggle('zero', SAVE.hints.n <= 0); }
 function useHint() {
   Snd.wake();
+  if (mode === 'tut' && tut) { tutHint(); return; }
   if (mode !== 'play' || !cube || anim) return;
   var tg = nextTarget(); if (!tg) return;
   if (SAVE.hints.n <= 0) { $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420); return; }
@@ -434,38 +435,97 @@ function useHint() {
   animateTo(v.yaw, softPitch(v), 800);
 }
 
-/* ---------- tutorial ---------- */
+/* ---------- tutorial (captions, words and step order live in js/tutorial.js) ---------- */
+var TUT = window.MCTutorial;
 function capText(t) { var c = $('cap'); c.textContent = t; c.classList.add('on'); }
 function capOff() { $('cap').classList.remove('on'); }
+function capShake() { var cp = $('cap'); cp.classList.remove('shake'); void cp.offsetWidth; cp.classList.add('shake'); }
 function startTutorial() {
-  Snd.wake(); var geo = geos[5], t = G.buildTutorial(geo);
-  cube = { saying: { id: 'tut', tier: 2, trad: 'jp', text: 'Find line down slant cross', by: '' }, tier: { n: 5 }, geo: geo, N: 5, letters: t.letters, place: t.place, words: t.words, tokens: t.tokens, found: [], startCell: null, flash: null, hintCell: -1, hintUntil: 0, tut: true, lastProg: performance.now() };
-  curTrad = 'jp'; Snd.setScale('jp'); camPlay(); setMode('tut'); tut = { i: 0, phase: 'start', target: -1, fingerOn: false };
-  renderSaying(); setView(yaw = -0.6, pitch = 0.5); tutStep();
+  Snd.wake(); var geo = geos[5], t = G.buildTutorial(geo, TUT);
+  cube = { saying: { id: 'tut', tier: 2, trad: 'jp', text: TUT.saying, by: '' }, tier: { n: 5 }, geo: geo, N: 5, letters: t.letters, place: t.place, words: t.words, tokens: t.tokens, found: [], startCell: null, flash: null, hintCell: -1, hintUntil: 0, tut: true, lastProg: performance.now() };
+  curTrad = 'jp'; Snd.setScale('jp'); camPlay(); setMode('tut');
+  tut = { i: 0, phase: 'start', target: -1, fingerOn: false, point: null, dots: false, adv: false, t0: 0, y0: 0, p0: 0 };
+  renderSaying(); setView(yaw = -0.6, pitch = 0.5); tutRun();
 }
-function tutWord() { var w = cube.words[tut.i]; return { w: w, seq: cube.place[w] }; }
-function tutStep() {
-  var tw = tutWord(), seq = tw.seq, crossing = cube.geo.crosses(seq), a = seq[0], b = seq[seq.length - 1];
+function tutLater(ms, fn) { var tok = tut; setTimeout(function () { if (mode === 'tut' && tut === tok) fn(); }, ms); }
+// leave the current step; tut.adv blocks taps and checks until the next step starts
+function tutNext(delay) {
+  tut.fingerOn = false; tut.point = null; tut.adv = true;
+  var go = function () { tut.i++; tut.phase = 'start'; tutRun(); };
+  if (delay) tutLater(delay, go); else go();
+}
+function tutText(s, key) { var v = s[key] != null ? s[key] : TUT.defaults[key]; return String(v).replace(/\{W\}/g, s.word || ''); }
+// finger target in stage coordinates: the middle of an element, fy = how far down it (0 top, 1 bottom)
+function elPoint(el, fy) { var r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect(); return { x: (r.left + r.width / 2 - sr.left) / scale, y: (r.top + r.height * fy - sr.top) / scale }; }
+function tutPointer(spec) {
+  var m = /^saying:([A-Z]+)$/i.exec(spec || ''); if (!m) return null;
+  var w = m[1].toUpperCase();
+  return function () { var el = $('saying').querySelector('[data-w="' + w + '"]'); return el ? elPoint(el, 0.95) : null; };
+}
+function tutRun() {
+  var s = TUT.steps[tut.i];
+  tut.fingerOn = false; tut.point = null; tut.adv = false; tut.t0 = performance.now();
+  stage.classList.toggle('th', !!s && s.type === 'hint');
+  if (!s) { tutDone(); return; }
+  if (s.type === 'word') { tutWordStep(s); return; }
+  capText(s.text || '');
+  if (s.type === 'note') { tut.point = tutPointer(s.point); tut.fingerOn = !!tut.point; tutLater(s.ms || 2000, function () { tutNext(); }); }
+  else if (s.type === 'hint') { updateHint(); tut.point = function () { return elPoint($('bhint'), 0.5); }; tut.fingerOn = true; }
+  else if (s.type === 'dot') { tut.dots = true; tut.y0 = yaw; tut.p0 = pitch; tut.point = s.dot === 'tilt' ? tiltDot : ringDot; tut.fingerOn = true; }
+  else if (s.type === 'end') { tut.dots = false; tutLater(s.ms || 900, tutDone); }
+  else tutNext();
+}
+// views for following a word across faces: the middle of each later face, ending on the last letter
+function sweepCells(seq) {
+  var runs = [], cur = null;
+  seq.forEach(function (c) { var f = cube.geo.cells[c].f; if (!cur || cur.f !== f) runs.push(cur = { f: f, cells: [] }); cur.cells.push(c); });
+  var out = runs.slice(1, -1).map(function (r) { return r.cells[(r.cells.length - 1) >> 1]; });
+  out.push(seq[seq.length - 1]); return out;
+}
+function viewChain(cells, done) {
+  if (!cells.length) { done(); return; }
+  var v = viewForSeq(cells[0]); animateTo(v.yaw, softPitch(v), 900, function () { viewChain(cells.slice(1), done); });
+}
+function tutWordStep(s) {
+  var seq = cube.place[s.word], crossing = cube.geo.crosses(seq), a = seq[0], b = seq[seq.length - 1];
   tut.target = tut.phase === 'start' ? a : b; tut.fingerOn = false;
-  capText(tut.phase === 'start' ? 'Tap the first letter of ' + tw.w : (crossing ? 'Turn to the last letter, then tap it' : 'Now tap the last letter'));
-  var viewCell = !crossing ? seq[(seq.length - 1) >> 1] : (tut.phase === 'start' ? a : b);
-  var v = viewForSeq(viewCell);
-  if (!crossing && tut.phase === 'end') { tut.fingerOn = true; return; }
-  animateTo(v.yaw, softPitch(v), 900, function () { tut.fingerOn = true; });
+  var show = function () { tut.fingerOn = true; };
+  if (tut.phase === 'start') {
+    capText(tutText(s, 'first'));
+    var v = viewForSeq(crossing ? a : seq[(seq.length - 1) >> 1]); animateTo(v.yaw, softPitch(v), 900, show); return;
+  }
+  if (!crossing) { capText(tutText(s, 'last')); show(); return; }
+  capText(tutText(s, s.last != null ? 'last' : 'lastTurn'));
+  viewChain(s.sweep ? sweepCells(seq) : [b], show);
 }
 function tutTap(c) {
-  if (anim) return;
-  if (c !== tut.target) { var cp = $('cap'); cp.classList.remove('shake'); void cp.offsetWidth; cp.classList.add('shake'); return; }
-  if (tut.phase === 'start') { cube.startCell = c; Snd.tick(); tut.phase = 'end'; tutStep(); return; }
+  var s = TUT.steps[tut.i];
+  if (anim || tut.adv || !s || s.type !== 'word') return;
+  if (c !== tut.target) { capShake(); return; }
+  if (tut.phase === 'start') { cube.startCell = c; Snd.tick(); tut.phase = 'end'; tutWordStep(s); return; }
   var hit = tryMatch(cube.startCell, c); cube.startCell = null;
-  if (!hit) { tut.phase = 'start'; tutStep(); return; }
-  cube.found.push(hit); lastFoundWord = hit.w; renderSaying(); Snd.chime(false); tut.fingerOn = false; $('finger').classList.remove('on');
-  tut.i++;
-  if (tut.i >= cube.words.length) { setTimeout(tutDone, 900); capText('Well done'); }
-  else { tut.phase = 'start'; setTimeout(function () { if (mode === 'tut') tutStep(); }, 900); }
+  if (!hit) { tut.phase = 'start'; tutWordStep(s); return; }
+  cube.found.push(hit); cube.hintCell = -1; lastFoundWord = hit.w; renderSaying(); Snd.chime(false); $('finger').classList.remove('on');
+  tutNext(900);
+}
+function tutHint() {
+  var s = TUT.steps[tut.i], tg = nextTarget();
+  if (anim || tut.adv || !s || s.type !== 'hint' || !tg) return;
+  var a = cube.place[tg][0], v = viewForSeq(a);
+  Snd.tick(); stage.classList.remove('th'); tut.fingerOn = false;
+  cube.hintCell = a; cube.hintUntil = performance.now() + 6000;
+  animateTo(v.yaw, softPitch(v), 800, function () { tutNext(); });
+}
+// dot steps: move on once the player has turned / tilted far enough, or after a short wait
+function tutDotCheck() {
+  var s = TUT.steps[tut.i];
+  if (!s || s.type !== 'dot' || tut.adv) return;
+  var moved = s.dot === 'tilt' ? Math.abs(wrapPi(pitch - tut.p0)) : Math.abs(yaw - tut.y0);
+  var dragging = drag && (drag.type === 'ring' || drag.type === 'tilt');
+  if (moved >= (s.needDeg || 90) * Math.PI / 180 || (!dragging && now - tut.t0 > (s.autoNextMs || 4000))) tutNext(400);
 }
 function tutDone() {
-  var first = !SAVE.tutorial; SAVE.tutorial = true; save(); capOff();
+  var first = !SAVE.tutorial; SAVE.tutorial = true; save(); capOff(); stage.classList.remove('th');
   if (first) goPick(1, 'tut'); else goStart();
 }
 bskip.addEventListener('click', function () { SAVE.tutorial = true; save(); cube = null; goStart(); });
@@ -481,7 +541,8 @@ function hit(x, y) {
   }
   return best;
 }
-function controlsActive() { return mode === 'play' && !anim; }
+function tutDots() { return mode === 'tut' && tut && tut.dots; }
+function controlsActive() { return !anim && (mode === 'play' || tutDots()); }
 function yawSign() { return R[4] >= 0 ? 1 : -1; }
 function angRing(p) { return Math.atan2(p.x - CX, -(p.y - CY)); }
 cv.addEventListener('pointerdown', function (e) {
@@ -615,13 +676,17 @@ function frame(t) {
     ctx.fillStyle = 'rgba(15,14,40,.35)'; ctx.beginPath(); ctx.ellipse(195, 548, 72 * (K / 80), 8, 0, 0, 6.3); ctx.fill();
     var ea = mode === 'emerge' ? clamp((now - emerge.t0) / 900 * 1.4 - 0.2, 0, 1) : 1;
     drawCube({ geo: cube.geo, letters: cube.letters, found: cube.found, flash: cube.flash, startCell: cube.startCell, hintCell: cube.hintCell, alpha: mode === 'emerge' ? 1 : 1, letterFade: ea });
-    if (mode === 'play') drawControls();
+    if (mode === 'play' || tutDots()) drawControls();
   } else drawn.length = 0;
   /* finger */
   var fg = $('finger');
-  if (mode === 'tut' && tut && tut.fingerOn && !anim) {
-    var cell = cube.geo.cells[tut.target], pp = projD(cell.p, cube.N);
-    var vis = FD[cell.f] > 0.2; fg.style.left = pp.x + 'px'; fg.style.top = pp.y + 'px'; fg.classList.toggle('on', vis);
+  if (mode === 'tut' && tut) tutDotCheck();
+  if (mode === 'tut' && tut && tut.fingerOn && !anim && !(drag && drag.type !== 'cube')) {
+    var pp, vis;
+    if (tut.point) { pp = tut.point(); vis = !!pp; }
+    else { var cell = cube.geo.cells[tut.target]; pp = projD(cell.p, cube.N); vis = FD[cell.f] > 0.2; }
+    if (pp) { fg.style.left = pp.x + 'px'; fg.style.top = pp.y + 'px'; }
+    fg.classList.toggle('on', vis);
   } else fg.classList.remove('on');
 }
 

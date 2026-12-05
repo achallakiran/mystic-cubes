@@ -31,14 +31,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #cap.on{opacity:1}
 #cap.shake{animation:shake .4s}
 @keyframes shake{20%{transform:translateX(-6px)}60%{transform:translateX(6px)}100%{transform:none}}
-#finger{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .3s;z-index:2;filter:drop-shadow(0 3px 5px rgba(20,16,50,.45))}
+#finger{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .3s;z-index:4;filter:drop-shadow(0 3px 5px rgba(20,16,50,.45))}
 #finger.on{opacity:1}
 #finger .rp{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:2px solid #fff;opacity:0;animation:rp 1.4s ease-out infinite}
 @keyframes rp{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.5);opacity:0}}
 #finger svg{position:absolute;left:-16px;top:-6px;animation:tap 1.4s ease-in-out infinite}
 @keyframes tap{0%,100%{transform:translate(3px,6px)}40%{transform:translate(0,0)}}
 #bar{position:absolute;left:0;right:0;bottom:22px;height:64px;display:none;align-items:center;justify-content:space-between;padding:0 28px;z-index:3}
-#stage[data-m=start] #bar,#stage[data-m=play] #bar{display:flex}
+#stage[data-m=start] #bar,#stage[data-m=play] #bar,#stage.th #bar{display:flex}
+#stage.th #bcards,#stage.th #bhelp{visibility:hidden}
+#stage.th #bhint.zero{opacity:1}
 .rb{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(244,234,213,.35);border-radius:50%;font-size:16px;opacity:.8}
 .rb:hover{opacity:1}
 #bhint{position:relative;width:60px;height:60px;border-radius:50%;border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:var(--gold);background:rgba(31,28,69,.55)}
@@ -108,6 +110,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 </div>
 <script src="js/core.js"></script>
 <script src="js/sayings.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/gen.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>

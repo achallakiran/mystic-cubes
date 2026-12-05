@@ -40,7 +40,25 @@ SAYINGS.forEach(function (sy) {
   a.words.forEach(function (w) { if (geo.crosses(a.place[w])) cross++; });
   console.log(sy.id, 'tier', sy.tier, 'words', a.words.length, 'cross', cross, 'attempt', a.attempt);
 });
-var t = G.buildTutorial(geos[5]);
+var TUT = require('../js/tutorial.js');
+var g5 = geos[5], t = G.buildTutorial(g5, TUT), t2 = G.buildTutorial(g5, TUT);
 assert(t, 'tutorial failed');
-G.TUT_WORDS.forEach(function (w) { assert.strictEqual(t.place[w].map(function (c) { return t.letters[c]; }).join(''), w); });
+assert.strictEqual(t.letters, t2.letters, 'tutorial not deterministic');
+var rules = G.tutRules(g5), used = {};
+t.words.forEach(function (w) {
+  var seq = t.place[w], rule = TUT.words[w];
+  assert(rule, 'no rule for ' + w);
+  assert.strictEqual(seq.map(function (c) { return t.letters[c]; }).join(''), w, 'letters mismatch ' + w);
+  var walk = null;
+  for (var d = 0; d < 8 && !walk; d++) { var s2 = g5.walk(seq[0], g5.DIRS[d], seq.length); if (s2.join() === seq.join()) walk = { seq: seq, diag: d >= 4, cross: g5.crosses(seq) }; }
+  assert(walk && rules[rule](walk), w + ' breaks rule ' + rule);
+  seq.forEach(function (c) { assert(!used[c], 'tutorial words overlap at ' + w); used[c] = 1; });
+});
+assert.strictEqual(G.faceCount(g5, t.place.DIAGONAL), 3, 'DIAGONAL must span 3 faces');
+TUT.steps.forEach(function (s) {
+  assert(['word', 'note', 'hint', 'dot', 'end'].indexOf(s.type) >= 0, 'unknown step ' + s.type);
+  if (s.type === 'word') assert(t.place[s.word], 'step word not in saying: ' + s.word);
+  if (s.type === 'note' && s.point) assert(t.place[s.point.split(':')[1].toUpperCase()], 'note points at unknown word ' + s.point);
+});
+t.words.forEach(function (w) { assert(TUT.steps.some(function (s) { return s.type === 'word' && s.word === w; }), 'no step for ' + w); });
 console.log('tutorial ok attempt', t.attempt, 'sayings', SAYINGS.length);

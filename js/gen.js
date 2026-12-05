@@ -90,29 +90,42 @@
     return { yaw: yaw, pitch: Math.max(-1.45, Math.min(1.45, pitch)) };
   }
 
-  // ---------- tutorial cube: FIND, LINE, DOWN, SLANT, CROSS ----------
-  var TUT_WORDS = ['FIND', 'LINE', 'DOWN', 'SLANT', 'CROSS'];
-  function buildTutorial(geo) {
-    var pl = placer(geo), total = geo.cells.length;
+  // ---------- tutorial cube (words, rules and steps come from js/tutorial.js) ----------
+  function faceCount(geo, seq) { var f = {}, n = 0; seq.forEach(function (c) { if (!f[geo.cells[c].f]) { f[geo.cells[c].f] = 1; n++; } }); return n; }
+  function tutRules(geo) {
     function sideOnly(seq) { return seq.every(function (c) { return geo.cells[c].a !== 1; }); }
     function dl(seq) { var a = geo.cells[seq[0]].p, b = geo.cells[seq[1]].p; return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; }
-    function ltr(seq) {
-      var v = viewFor(geo, seq[(seq.length - 1) >> 1]); if (v.yaw === null) return false;
-      function sx(i) { var p = geo.cells[i].p, N = geo.N; return Math.cos(v.yaw) * (p[0] - N) / N + Math.sin(v.yaw) * (p[2] - N) / N; }
-      return sx(seq[0]) < sx(seq[seq.length - 1]) - 0.2;
+    function sxFrom(cell) {
+      var v = viewFor(geo, cell); if (v.yaw === null) return null;
+      return function (i) { var p = geo.cells[i].p, N = geo.N; return Math.cos(v.yaw) * (p[0] - N) / N + Math.sin(v.yaw) * (p[2] - N) / N; };
     }
-    var F = {
-      FIND: function (s) { return !geo.crosses(s) && sideOnly(s) && dl(s)[1] === 0 && ltr(s); },
-      LINE: function (s) { return !geo.crosses(s) && sideOnly(s) && dl(s)[1] === 0 && ltr(s); },
-      DOWN: function (s) { var d = dl(s); return !geo.crosses(s) && sideOnly(s) && d[0] === 0 && d[2] === 0 && d[1] < 0; },
-      SLANT: function (s) { var d = dl(s); return !geo.crosses(s) && sideOnly(s) && d[1] !== 0 && (d[0] !== 0 || d[2] !== 0) && ltr(s); },
-      CROSS: function (s) { return geo.crosses(s) && sideOnly(s) && s.every(function (c) { return geo.cells[c].p[1] === geo.cells[s[0]].p[1]; }) && ltr(s); }
+    // reads left to right when viewed from the word's middle letter
+    function ltr(seq) { var sx = sxFrom(seq[(seq.length - 1) >> 1]); return !!sx && sx(seq[0]) < sx(seq[seq.length - 1]) - 0.2; }
+    // reads right to left when viewed from the word's first letter
+    function rtlFromStart(seq) { var sx = sxFrom(seq[0]); return !!sx && sx(seq[1]) < sx(seq[0]) - 0.05; }
+    function level(seq) { return seq.every(function (c) { return geo.cells[c].p[1] === geo.cells[seq[0]].p[1]; }); }
+    return {
+      flat: function (p) { return !p.cross && sideOnly(p.seq) && dl(p.seq)[1] === 0 && ltr(p.seq); },
+      down: function (p) { var d = dl(p.seq); return !p.cross && sideOnly(p.seq) && d[0] === 0 && d[2] === 0 && d[1] < 0; },
+      slant: function (p) { var d = dl(p.seq); return !p.cross && sideOnly(p.seq) && d[1] !== 0 && (d[0] !== 0 || d[2] !== 0) && ltr(p.seq); },
+      cross: function (p) { return p.cross && sideOnly(p.seq) && level(p.seq) && ltr(p.seq); },
+      wrap3: function (p) {
+        var s = p.seq;
+        return p.diag && faceCount(geo, s) === 3 && geo.cells[s[0]].a !== 1 && geo.cells[s[s.length - 1]].p[1] > geo.cells[s[0]].p[1] && rtlFromStart(s);
+      }
     };
+  }
+  function buildTutorial(geo, cfg) {
+    cfg = cfg || (typeof module !== 'undefined' && module.exports ? require('./tutorial.js') : root.MCTutorial);
+    var pl = placer(geo), total = geo.cells.length, rules = tutRules(geo);
+    var tokens = tokenize(cfg.saying), words = huntedList(tokens);
+    words.forEach(function (w) { if (!rules[cfg.words[w]]) throw new Error('tutorial: no placement rule for ' + w); });
+    var order = words.slice().sort(function (a, b) { return b.length - a.length; }); // longest (hardest) first
     for (var attempt = 0; attempt < 3000; attempt++) {
-      var R = rng(4242 + attempt), grid = new Array(total).fill(''), place = {}, ok = true;
-      for (var wi = 0; wi < TUT_WORDS.length && ok; wi++) {
-        var w = TUT_WORDS[wi];
-        var all = pl(w.length).filter(function (p) { return F[w](p.seq) && fits(grid, p.seq, w, 0) >= 0; });
+      var R = rng((cfg.seed || 4242) + attempt), grid = new Array(total).fill(''), place = {}, ok = true;
+      for (var wi = 0; wi < order.length && ok; wi++) {
+        var w = order[wi], rule = rules[cfg.words[w]];
+        var all = pl(w.length).filter(function (p) { return rule(p) && fits(grid, p.seq, w, 0) >= 0; });
         if (!all.length) { ok = false; break; }
         var pick = all[Math.floor(R() * all.length)];
         for (var k = 0; k < w.length; k++) grid[pick.seq[k]] = w[k];
@@ -120,10 +133,10 @@
       }
       if (!ok) continue;
       for (var i = 0; i < total; i++) if (!grid[i]) grid[i] = FILL[Math.floor(R() * FILL.length)];
-      return { letters: grid.join(''), place: place, words: TUT_WORDS.slice(), tokens: tokenize('Find line down slant cross'), attempt: attempt };
+      return { letters: grid.join(''), place: place, words: words, tokens: tokens, attempt: attempt };
     }
     return null;
   }
-  var api = { TIERS: TIERS, tokenize: tokenize, huntedList: huntedList, buildCube: buildCube, buildTutorial: buildTutorial, viewFor: viewFor, hash: hash, rng: rng, TUT_WORDS: TUT_WORDS };
+  var api = { TIERS: TIERS, tokenize: tokenize, huntedList: huntedList, buildCube: buildCube, buildTutorial: buildTutorial, tutRules: tutRules, faceCount: faceCount, viewFor: viewFor, hash: hash, rng: rng };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MCGen = api;
 })(typeof window !== 'undefined' ? window : this);
