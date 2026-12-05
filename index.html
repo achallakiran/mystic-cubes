@@ -139,11 +139,10 @@ if (!/[?&]nointro\b/.test(location.search) && window.Snd) {
   try {
     playAdaIntro({
       onTap: function () { Snd.unlock(); },
-      // music, then (app only) the consent / tracking prompts and ad loading
-      onComplete: function () { Snd.hold = false; Snd.wake(); if (window.MCNative) MCNative.ads.start(); }
+      onComplete: function () { Snd.hold = false; Snd.wake(); }
     });
-  } catch (e) { Snd.hold = false; if (window.MCNative) MCNative.ads.start(); }
-} else if (window.MCNative) MCNative.ads.start();
+  } catch (e) { Snd.hold = false; }
+}
 </script>
 </body>
 </html>

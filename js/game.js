@@ -414,8 +414,11 @@ function beginEmerge(pk) {
 }
 function goPlay() { setMode('play'); camPlay(); }
 function resume() { launch(byId[SAVE.active], false); camPlay(); setMode('play'); yaw = -0.6; pitch = 0.5; }
+// Ads start only when first needed (first finished cube, or first time out of hints), so a new
+// player meets no privacy forms at launch. After that they start quietly at every launch.
+function adsBegin() { if (!NATIVE || SAVE.adsAsked) return; SAVE.adsAsked = true; save(); NATIVE.ads.start(); }
 function goDone() {
-  var sy = cube.saying; setMode('done');
+  var sy = cube.saying; setMode('done'); adsBegin();
   $('dtag').textContent = TRAD[sy.trad] + ' · ' + G.TIERS[sy.tier - 1].name; $('dsy').textContent = sy.text; $('dby').textContent = '— ' + sy.by;
   var gn = $('dgain'); gn.textContent = cube.earned ? '+' + cube.earned + ' hint' : ''; gn.style.display = cube.earned ? 'block' : 'none';
 }
@@ -482,6 +485,7 @@ function softPitch(v) { return Math.abs(v.pitch) > 1.0 ? v.pitch * 0.9 : clamp(v
 var noHintT = 0;
 function hintNote(t) { capText(t); clearTimeout(noHintT); noHintT = setTimeout(function () { if (mode === 'play') capOff(); }, 2600); }
 function noHints() {
+  adsBegin();
   if (NATIVE && NATIVE.ads.ready()) { $('adask').classList.add('on'); return; }
   $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420);
   hintNote('Complete a cube to earn a hint');
@@ -770,6 +774,7 @@ function frame(t) {
 updateHint();
 goStart(); requestAnimationFrame(frame);
 if (NATIVE) {
+  if (SAVE.adsAsked) NATIVE.ads.start(); // consent and tracking already answered: no prompts now
   NATIVE.ads.onPause(function () { Snd.pause(); });
   NATIVE.ads.onResume(function () { Snd.resume(); });
   // if iOS cleared the web storage, bring the save back from the app's durable copy
