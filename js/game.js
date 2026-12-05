@@ -5,12 +5,15 @@ var G = window.MCGen, SAYINGS = window.SAYINGS, Snd = window.Snd, mk = window.ma
 var W = 390, H = 760;
 function $(id) { return document.getElementById(id); }
 var stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d'), scale = 1, q = 1, sceneCv = {};
+// The 390x760 stage is scaled to fit inside the safe area (notch / home bar); #bg fills the rest of the screen.
 function fit() {
-  scale = Math.min(innerWidth / 390, innerHeight / 760, 1.5);
+  var wr = $('wrap');
+  scale = Math.min(wr.clientWidth / 390, wr.clientHeight / 760, 2);
   stage.style.transform = 'scale(' + scale + ')';
   q = Math.min(window.devicePixelRatio || 1, 3) * scale;
-  cv.width = Math.round(W * q); cv.height = Math.round(H * q); sceneCv = {};
+  cv.width = Math.round(W * q); cv.height = Math.round(H * q); sceneCv = {}; bgKey = null;
 }
+var bgKey = null;
 addEventListener('resize', fit); fit();
 
 /* ---------- saving ---------- */
@@ -98,6 +101,38 @@ function paintScene(key) {
     c.fillStyle = '#3d5a4a'; c.fillRect(336, 584, 5, 22); for (i = 0; i < 3; i++) poly(c, [[338 - 24 + i * 5, 590 - i * 18], [338 + 24 - i * 5, 590 - i * 18], [338, 566 - i * 18]], '#3d5a4a');
   }
   return sc;
+}
+/* ---------- backdrop: continues the scene to the screen edges (iPad, tall phones, landscape) ---------- */
+// Drawn in stage units, so the sky, haze, hills and ground meet the stage's own scene exactly at its edges.
+function hills(c, x, y, dir, xEnd, seed, amp, bottom, fill) {
+  var r = G.rng(seed), pts = [[x, bottom], [x, y]], cx = x, cy = y;
+  while ((xEnd - cx) * dir > 0) { cx += dir * (45 + r() * 50); cy = y - r() * amp; pts.push([cx, cy]); }
+  pts.push([cx, bottom]); poly(c, pts, fill);
+}
+function paintBackdrop(key) {
+  var bg = $('bg'), P = PAL[key], dpr = Math.min(window.devicePixelRatio || 1, 2), sr = stage.getBoundingClientRect();
+  bg.width = Math.round(innerWidth * dpr); bg.height = Math.round(innerHeight * dpr);
+  var c = bg.getContext('2d'); c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * sr.left, dpr * sr.top);
+  var x0 = -sr.left / scale - 4, x1 = (innerWidth - sr.left) / scale + 4, y0 = -sr.top / scale - 4, y1 = (innerHeight - sr.top) / scale + 4;
+  var g = c.createLinearGradient(0, 0, 0, 640), st = [0, 0.2, 0.4, 0.62, 0.82, 1], i;
+  for (i = 0; i < 6; i++) g.addColorStop(st[i], P.sky[i]);
+  c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  if (key !== 'cn') {
+    var r = G.rng(91), n = Math.round((x1 - x0) * (330 - y0) / 3400);
+    c.fillStyle = '#f3e2b8';
+    for (i = 0; i < n; i++) { var sx = x0 + r() * (x1 - x0), sy = y0 + r() * (330 - y0); c.globalAlpha = 0.25 + r() * 0.5; c.beginPath(); c.arc(sx, sy, 0.8 + r() * 1.1, 0, 6.3); c.fill(); }
+    c.globalAlpha = 1;
+  }
+  hills(c, 0, 610, -1, x0, 5, 70, 660, P.m1); hills(c, 390, 590, 1, x1, 6, 70, 660, P.m1);
+  if (key !== 'jp') { hills(c, 0, 640, -1, x0, 7, 50, 660, P.m2); hills(c, 390, 570, 1, x1, 8, 45, 660, P.m2); }
+  c.fillStyle = P.sky[5]; c.globalAlpha = 0.22; c.fillRect(x0, 585, x1 - x0, 60); c.globalAlpha = 1;
+  c.fillStyle = P.ground; c.fillRect(x0, 622, x1 - x0, y1 - 622);
+}
+var bgDim = -1;
+function backdrop(key, dim, solid) {
+  if (bgKey !== key) { bgKey = key; paintBackdrop(key); }
+  var d = solid ? 1 : dim, el = $('bgdim');
+  if (d !== bgDim) { bgDim = d; el.style.opacity = d; el.style.background = solid ? '#1f1c45' : '#120e2c'; }
 }
 var parts = []; (function () { var r = G.rng(5); for (var i = 0; i < 16; i++) parts.push({ x: r() * W, y: r() * 600, vy: 0.12 + r() * 0.25, ph: r() * 6, r: 1.4 + r() * 2.2 }); })();
 
@@ -668,6 +703,7 @@ function frame(t) {
   if (mode === 'play' && cube && !cube.tut && SAVE.hints.n > 0 && now - cube.lastProg > 30000) $('bhint').classList.add('pulse');
   sceneKey = (mode === 'play' || mode === 'tut' || mode === 'done' || mode === 'emerge') && cube ? curTrad : (mode === 'cards' ? 'jp' : 'jp');
   if (!sceneCv[sceneKey]) sceneCv[sceneKey] = paintScene(sceneKey);
+  backdrop(sceneKey, mode === 'tier' && sel ? Math.round(0.4 * smooth((now - sel.t0) / 800) * 100) / 100 : 0, mode === 'cards');
   ctx.setTransform(q, 0, 0, q, 0, 0); ctx.clearRect(0, 0, W, H); ctx.drawImage(sceneCv[sceneKey], 0, 0, W, H);
   ctx.fillStyle = PAL[sceneKey].part;
   parts.forEach(function (p) { p.y += p.vy; p.x += Math.sin(now / 1800 + p.ph) * 0.25; if (p.y > 620) { p.y = -10; } ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill(); });

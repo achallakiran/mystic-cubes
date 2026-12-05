@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2a2858">
 <title>Mystic Cubes</title>
 <style>
@@ -11,8 +11,10 @@
 html,body{margin:0;height:100%;background:#15142e;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;color:var(--cream);
   font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif",Georgia,"Times New Roman",serif}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-#stage{position:relative;width:390px;height:760px;flex:none;overflow:hidden;transform-origin:center center;background:#2a2858;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 40px 90px rgba(0,0,0,.5)}
+#bg,#bgdim{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#bgdim{background:#120e2c;opacity:0}
+#wrap{position:fixed;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:390px;height:760px;flex:none;overflow:hidden;transform-origin:center center;background:#2a2858}
 #cv{position:absolute;left:0;top:0;width:390px;height:760px;touch-action:none}
 .ib{position:absolute;top:12px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;opacity:.65;transition:opacity .3s;z-index:3}
 .ib:hover{opacity:1}
@@ -85,6 +87,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 </style>
 </head>
 <body>
+<canvas id="bg"></canvas><div id="bgdim"></div>
 <div id="wrap">
 <div id="stage" data-m="start">
   <canvas id="cv"></canvas>
