@@ -63,6 +63,9 @@
       this.timer = setTimeout(function () { self.loop(); }, 1700 + Math.random() * 3300);
     },
     ok: function () { return this.ctx && this.on && this.started; },
+    // silence everything while a full-screen ad plays, then carry on
+    pause: function () { try { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); } catch (e) {} },
+    resume: function () { try { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); } catch (e) {} },
     tick: function () { if (this.ok()) this.note(this.sc[8 + Math.floor(Math.random() * 3)], 0.045, 1.1); },
     soft: function () { if (this.ok()) this.note(this.sc[1], 0.05, 1.4); },
     chime: function (big) {

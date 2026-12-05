@@ -19,16 +19,24 @@ addEventListener('resize', fit); fit();
 /* ---------- saving ---------- */
 var KEY = 'mystic-cubes-v1', SAVE;
 // Hint rules: players hold at most MAX, start full, and earn EARN for each stage completed the first time.
-var HINTS = { MAX: 2, START: 2, EARN: 1 };
+var HINTS = { MAX: 2, START: 2, EARN: 1, AD: 1 };
+// Ads (app only): a full-screen ad after every EVERY_STAGES completed stages (replays count too).
+var ADS = { EVERY_STAGES: 2 };
+var NATIVE = window.MCNative || null, HAD_LOCAL = false;
 function load() {
   var s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  HAD_LOCAL = !!(s && s.v === 1);
   if (!s || s.v !== 1) s = { v: 1, cubes: {}, hints: { n: HINTS.START }, tutorial: false, sound: true, active: null };
   // older saves had a daily refill (up to 5): keep the count, capped at the new maximum
   s.hints = { n: Math.max(0, Math.min(HINTS.MAX, s.hints && s.hints.n != null ? s.hints.n : HINTS.START)) };
   return s;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(SAVE)); } catch (e) {} }
+function save() {
+  var j = JSON.stringify(SAVE);
+  try { localStorage.setItem(KEY, j); } catch (e) {}
+  if (NATIVE) NATIVE.store.write(KEY, j); // durable copy in the app (survives iOS clearing web storage)
+}
 SAVE = load();
 function earnHint() { if (SAVE.hints.n >= HINTS.MAX) return 0; var g = Math.min(HINTS.EARN, HINTS.MAX - SAVE.hints.n); SAVE.hints.n += g; save(); updateHint(); return g; }
 var geos = { 4: mk(4), 5: mk(5) };
@@ -149,6 +157,7 @@ function setMode(m) {
   if (map[m]) $(map[m]).classList.add('on');
   bskip.style.display = m === 'tut' ? 'block' : 'none';
   if (m !== 'tut') { capOff(); $('finger').classList.remove('on'); stage.classList.remove('th'); }
+  $('adask').classList.remove('on');
 }
 var bskip = document.createElement('button');
 bskip.id = 'bskip'; bskip.textContent = 'SKIP';
@@ -368,6 +377,9 @@ function goStart() {
   $('sub').textContent = SAVE.tutorial ? 'touch a cube' : 'touch a cube to begin';
 }
 function goTier() {
+  // arriving from a finished stage there is no tapped cube: show a glowing one in front of the universe
+  camStart();
+  if (!sel) sel = { i: -1, x0: 195, y0: 290, k0: 64, col: CUBE_COLS[Math.floor(Math.random() * CUBE_COLS.length)], t0: performance.now() };
   setMode('tier'); var el = $('tier'); Array.prototype.slice.call(el.querySelectorAll('.tr')).forEach(function (n) { n.remove(); });
   G.TIERS.forEach(function (t, i) {
     var all = SAYINGS.filter(function (s) { return s.tier === t.id; }), done = all.filter(function (s) { return SAVE.cubes[s.id] && SAVE.cubes[s.id].done; }).length;
@@ -416,7 +428,13 @@ function completeCube() {
     if (first) cube.earned = earnHint();
   }
   Snd.chime(true);
-  setTimeout(function () { if (cube && mode === 'play') goDone(); }, 1300);
+  if (!cube.tut) { SAVE.stages = (SAVE.stages || 0) + 1; save(); }
+  var adTurn = SAVE.stages % ADS.EVERY_STAGES === 0 && NATIVE && NATIVE.ads.ready();
+  setTimeout(function () {
+    if (!cube || mode !== 'play') return;
+    if (adTurn) NATIVE.ads.showInterstitial(function () { if (cube && mode === 'play') goDone(); });
+    else goDone();
+  }, 1300);
 }
 
 /* ---------- selecting words ---------- */
@@ -460,13 +478,22 @@ function viewForSeq(seq) { return G.viewFor(cube.geo, seq); }
 function softPitch(v) { return Math.abs(v.pitch) > 1.0 ? v.pitch * 0.9 : clamp(v.pitch * 0.5 + 0.22, -1.2, 1.2); }
 
 /* ---------- hints ---------- */
-// out of hints: the app will offer a short ad here (ads phase); for now, say how to earn one
+// out of hints: in the app, offer a short ad for a hint; otherwise say how to earn one
 var noHintT = 0;
+function hintNote(t) { capText(t); clearTimeout(noHintT); noHintT = setTimeout(function () { if (mode === 'play') capOff(); }, 2600); }
 function noHints() {
+  if (NATIVE && NATIVE.ads.ready()) { $('adask').classList.add('on'); return; }
   $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420);
-  capText('Complete a cube to earn a hint'); clearTimeout(noHintT);
-  noHintT = setTimeout(function () { if (mode === 'play') capOff(); }, 2600);
+  hintNote('Complete a cube to earn a hint');
 }
+$('adno').addEventListener('click', function () { $('adask').classList.remove('on'); });
+$('adwatch').addEventListener('click', function () {
+  $('adask').classList.remove('on');
+  NATIVE.ads.showRewarded().then(function (ok) {
+    if (ok) { SAVE.hints.n = Math.min(HINTS.MAX, SAVE.hints.n + HINTS.AD); save(); updateHint(); hintNote('+' + HINTS.AD + ' hint'); }
+    else hintNote('No ad right now. Complete a cube to earn a hint');
+  });
+});
 function updateHint() { $('hn').textContent = SAVE.hints.n; $('bhint').classList.toggle('zero', SAVE.hints.n <= 0); }
 function useHint() {
   Snd.wake();
@@ -742,6 +769,14 @@ function frame(t) {
 /* ---------- boot ---------- */
 updateHint();
 goStart(); requestAnimationFrame(frame);
+if (NATIVE) {
+  NATIVE.ads.onPause(function () { Snd.pause(); });
+  NATIVE.ads.onResume(function () { Snd.resume(); });
+  // if iOS cleared the web storage, bring the save back from the app's durable copy
+  NATIVE.store.restore(KEY, HAD_LOCAL, function (json) {
+    try { var s = JSON.parse(json); if (s && s.v === 1) { localStorage.setItem(KEY, json); SAVE = load(); updateHint(); goStart(); } } catch (e) {}
+  });
+}
 window.__mc = {
   get mode() { return mode; }, get cube() { return cube; }, get save() { return SAVE; }, get tut() { return tut; }, get view() { return { yaw: yaw, pitch: pitch }; },
   setView: function (y, p) { yaw = y; pitch = p; anim = null; }, tapCell: tapCell, project: function (c) { var p = projD(cube.geo.cells[c].p, cube.N); return { x: p.x, y: p.y, fac: FD[cube.geo.cells[c].f] }; },

@@ -86,6 +86,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .cd.l{background:none;border:1.5px dashed #5b548f;color:#5b548f;font-size:22px}
 .cd small{position:absolute;bottom:8px;font-size:10px;letter-spacing:.16em;color:var(--mute);text-transform:uppercase}
 #detail{z-index:6;background:rgba(15,14,36,.72)}
+#adask{z-index:6;background:rgba(15,14,36,.6)}
+#adask .pnl{left:40px;right:40px;top:250px;padding:26px 20px 18px;text-align:center}
+#adask .tag{font-size:11px;letter-spacing:.3em;text-indent:.3em;color:#7a6fa8}
+#adask .sy{font-size:19px;line-height:1.5;margin:12px 0 18px}
 #detail .pnl{left:28px;right:28px;top:190px;padding:28px 22px 20px;text-align:center}
 #detail .sy{font-size:20px;line-height:1.5;margin:10px 0}
 #detail .by{font-size:13px;color:#6a6490;margin-bottom:18px}
@@ -114,9 +118,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <div class="scr" id="pickcap"><div class="ttl" id="ptxt">TOUCH A CUBE</div></div>
   <div class="scr" id="done"><div class="pnl"><div class="tag" id="dtag"></div><div class="sy" id="dsy"></div><div class="by" id="dby"></div><div class="gain" id="dgain"></div><button class="btn p" id="dnext">ANOTHER CUBE</button><button class="btn s" id="dcards">CARDS</button></div></div>
   <div class="scr" id="cards"><div class="hd" id="chd"></div><button class="cx" id="ccls" aria-label="close">&times;</button><div id="cgrid"></div></div>
+  <div class="scr" id="adask"><div class="pnl"><div class="tag">OUT OF HINTS</div><div class="sy">Watch a short ad for a hint?</div><button class="btn p" id="adwatch">WATCH</button><button class="btn s" id="adno">NOT NOW</button></div></div>
   <div class="scr" id="detail"><div class="pnl"><div class="tag" id="xtag" style="font-size:11px;letter-spacing:.3em;color:#7a6fa8;text-transform:uppercase"></div><div class="sy" id="xsy"></div><div class="by" id="xby"></div><button class="btn p" id="xplay">PLAY AGAIN</button><button class="btn s" id="xcls">CLOSE</button></div></div>
 </div>
 </div>
+<script src="js/vendor/capacitor.js"></script>
+<script src="js/native.js"></script>
 <script src="js/core.js"></script>
 <script src="js/sayings.js"></script>
 <script src="js/tutorial.js"></script>
@@ -132,10 +139,11 @@ if (!/[?&]nointro\b/.test(location.search) && window.Snd) {
   try {
     playAdaIntro({
       onTap: function () { Snd.unlock(); },
-      onComplete: function () { Snd.hold = false; Snd.wake(); }
+      // music, then (app only) the consent / tracking prompts and ad loading
+      onComplete: function () { Snd.hold = false; Snd.wake(); if (window.MCNative) MCNative.ads.start(); }
     });
-  } catch (e) { Snd.hold = false; }
-}
+  } catch (e) { Snd.hold = false; if (window.MCNative) MCNative.ads.start(); }
+} else if (window.MCNative) MCNative.ads.start();
 </script>
 </body>
 </html>
