@@ -4,7 +4,7 @@
   "description": "A zen 3D cube word-search. Turn the cube (drag it, or use the ring dot and tilt arc), find hidden words along straight and slanted lines that can wrap across edges, and reveal an old saying word by word. Unlocked sayings are saved as cards you can replay.",
   "scripts": {
     "test": "node tests/test.js",
-    "build": "rm -rf www && mkdir www && cp -R index.html js modules www/",
+    "build": "rm -rf www && mkdir www && cp -R index.html js modules icons www/",
     "ios": "npm run build && npx cap sync ios",
     "open:ios": "npm run ios && npx cap open ios"
   },

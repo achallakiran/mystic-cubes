@@ -9,12 +9,19 @@
   var Snd = {
     ctx: null, on: true, started: false, master: null, bus: null, dry: null, verb: null, timer: null, sc: freqs('jp'), onchange: null,
     setScale: function (k) { this.sc = freqs(SCALES[k] ? k : 'jp'); },
-    wake: function () {
+    // unlock: allow sound (must run inside a tap) without starting the music
+    unlock: function () {
       try {
-        if (!this.ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); this.build(); }
+        if (!this.ctx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; this.ctx = new AC(); this.build(); }
         if (this.ctx.state === 'suspended') this.ctx.resume();
-        if (this.on && !this.started) this.start();
-      } catch (e) {}
+        return true;
+      } catch (e) { return false; }
+    },
+    // wake: unlock and start the music; held while the studio intro is on screen
+    hold: false,
+    wake: function () {
+      if (!this.unlock() || this.hold) return;
+      try { if (this.on && !this.started) this.start(); } catch (e) {}
     },
     build: function () {
       var c = this.ctx;

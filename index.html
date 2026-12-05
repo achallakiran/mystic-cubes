@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2a2858">
 <title>Mystic Cubes</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 :root{--cream:#f4ead5;--ink:#2d2a5c;--mute:#b9b2d6;--gold:#f0c05a;--deep:#1f1c45}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -124,7 +126,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <!-- ADA Studios intro on every launch (copied from the F1 repo's modules/ada-intro). Add ?nointro to the URL to skip it. -->
 <script type="module">
 import { playAdaIntro } from './modules/ada-intro/ada-intro.js';
-if (!/[?&]nointro\b/.test(location.search)) playAdaIntro({ onTap: function () { if (window.Snd) window.Snd.wake(); } });
+// The tap unlocks sound (phones need a tap); the game music starts only once the intro has finished.
+if (!/[?&]nointro\b/.test(location.search) && window.Snd) {
+  Snd.hold = true;
+  try {
+    playAdaIntro({
+      onTap: function () { Snd.unlock(); },
+      onComplete: function () { Snd.hold = false; Snd.wake(); }
+    });
+  } catch (e) { Snd.hold = false; }
+}
 </script>
 </body>
 </html>

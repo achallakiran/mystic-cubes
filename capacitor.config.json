@@ -1,5 +1,6 @@
 {
   "appId": "com.achallakiran.mysticcubes",
   "appName": "Mystic Cubes",
-  "webDir": "www"
+  "webDir": "www",
+  "backgroundColor": "#030604"
 }
