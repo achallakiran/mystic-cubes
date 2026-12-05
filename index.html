@@ -115,5 +115,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <script src="js/gen.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<!-- ADA Studios intro on every launch (copied from the F1 repo's modules/ada-intro). Add ?nointro to the URL to skip it. -->
+<script type="module">
+import { playAdaIntro } from './modules/ada-intro/ada-intro.js';
+if (!/[?&]nointro\b/.test(location.search)) playAdaIntro({ onTap: function () { if (window.Snd) window.Snd.wake(); } });
+</script>
 </body>
 </html>
