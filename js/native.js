@@ -93,7 +93,7 @@
     state.busy = true; state.interLoaded = false; hooks.pause();
     var sub = AdMob.addListener('interstitialAdDismissed', function () { sub.then(function (h) { h.remove(); }); finish(); });
     AdMob.showInterstitial().catch(function (e) { log('interstitial failed', e && e.message); finish(); });
-    setTimeout(function () { if (!finished && !state.busy) finish(); }, 120000);
+    setTimeout(function () { if (!finished) finish(); }, 120000); // safety net if the closed event never arrives
   }
 
   root.MCNative = {

@@ -357,6 +357,7 @@ function launch(sy, replay) {
   if (!replay && rec && rec.found) rec.found.forEach(function (w) { if (cube.place[w]) cube.found.push({ w: w, seq: cube.place[w].slice(), ci: cube.words.indexOf(w), t0: 0 }); });
   if (!replay) { SAVE.active = sy.id; if (!rec) SAVE.cubes[sy.id] = { found: [], done: false }; save(); }
   renderSaying(); updateHint(); $('bhint').classList.remove('pulse');
+  dueAd(function () {}); // an ad still owed (e.g. the app was closed on the result card) plays as the next cube opens
 }
 function saveProgress() {
   if (cube.replay || cube.tut) return;
@@ -431,13 +432,20 @@ function completeCube() {
     if (first) cube.earned = earnHint();
   }
   Snd.chime(true);
-  if (!cube.tut) { SAVE.stages = (SAVE.stages || 0) + 1; save(); }
-  var adTurn = SAVE.stages % ADS.EVERY_STAGES === 0 && NATIVE && NATIVE.ads.ready();
-  setTimeout(function () {
-    if (!cube || mode !== 'play') return;
-    if (adTurn) NATIVE.ads.showInterstitial(function () { if (cube && mode === 'play') goDone(); });
-    else goDone();
-  }, 1300);
+  if (!cube.tut) {
+    SAVE.stages = (SAVE.stages || 0) + 1;
+    // every 2nd stage an ad is owed; it is saved, so quitting and reopening does not skip it
+    if (NATIVE && NATIVE.ads.available() && SAVE.stages % ADS.EVERY_STAGES === 0) SAVE.adDue = true;
+    save();
+  }
+  setTimeout(function () { if (cube && mode === 'play') goDone(); }, 1300);
+}
+// Shows the owed stage ad (if any) at a calm moment, then carries on. If no ad is ready yet
+// (offline, or ads still starting after a relaunch) it stays owed for the next moment.
+function dueAd(next) {
+  if (!SAVE.adDue || !NATIVE || !NATIVE.ads.ready()) { next(); return; }
+  SAVE.adDue = false; save();
+  NATIVE.ads.showInterstitial(next);
 }
 
 /* ---------- selecting words ---------- */
@@ -702,7 +710,7 @@ $('bhelp').addEventListener('click', function () { startTutorial(); });
 $('bhint').addEventListener('click', useHint);
 $('bcards').addEventListener('click', goCards);
 $('ccls').addEventListener('click', goStart);
-$('dnext').addEventListener('click', goTier);
+$('dnext').addEventListener('click', function () { dueAd(goTier); }); // the stage ad plays after ANOTHER CUBE
 $('dcards').addEventListener('click', goCards);
 $('xcls').addEventListener('click', function () { $('detail').classList.remove('on'); });
 $('bsnd').addEventListener('click', function () { Snd.set(!Snd.on); SAVE.sound = Snd.on; save(); });
