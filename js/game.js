@@ -14,24 +14,20 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 /* ---------- saving ---------- */
-function pad(n) { return n < 10 ? '0' + n : '' + n; }
-function today() { if (window.__fakeToday) return window.__fakeToday; var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 var KEY = 'mystic-cubes-v1', SAVE;
+// Hint rules: players hold at most MAX, start full, and earn EARN for each stage completed the first time.
+var HINTS = { MAX: 2, START: 2, EARN: 1 };
 function load() {
-  try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch (e) {}
-  return { v: 1, cubes: {}, hints: { n: 2, day: today() }, tutorial: false, sound: true, active: null };
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!s || s.v !== 1) s = { v: 1, cubes: {}, hints: { n: HINTS.START }, tutorial: false, sound: true, active: null };
+  // older saves had a daily refill (up to 5): keep the count, capped at the new maximum
+  s.hints = { n: Math.max(0, Math.min(HINTS.MAX, s.hints && s.hints.n != null ? s.hints.n : HINTS.START)) };
+  return s;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(SAVE)); } catch (e) {} }
 SAVE = load();
-function refill() {
-  var t = today(), h = SAVE.hints;
-  if (h.day !== t) {
-    var days = Math.round((Date.parse(t) - Date.parse(h.day)) / 864e5);
-    if (days > 0) h.n = Math.min(5, h.n + days);
-    h.day = t; save();
-  }
-  updateHint();
-}
+function earnHint() { if (SAVE.hints.n >= HINTS.MAX) return 0; var g = Math.min(HINTS.EARN, HINTS.MAX - SAVE.hints.n); SAVE.hints.n += g; save(); updateHint(); return g; }
 var geos = { 4: mk(4), 5: mk(5) };
 var byId = {}; SAYINGS.forEach(function (s) { byId[s.id] = s; });
 
@@ -311,8 +307,9 @@ function newCubeObj(sy, replay) {
   return { saying: sy, tier: tier, geo: geo, N: tier.n, letters: gen.letters, place: gen.place, words: gen.words, tokens: gen.tokens, found: [], startCell: null, flash: null, hintCell: -1, hintUntil: 0, replay: !!replay, lastProg: performance.now() };
 }
 function launch(sy, replay) {
-  cube = newCubeObj(sy, replay); curTrad = sy.trad; Snd.setScale(sy.trad);
   var rec = SAVE.cubes[sy.id];
+  if (rec && rec.done) replay = true; // a finished saying always starts fresh (and earns no hint)
+  cube = newCubeObj(sy, replay); curTrad = sy.trad; Snd.setScale(sy.trad);
   if (!replay && rec && rec.found) rec.found.forEach(function (w) { if (cube.place[w]) cube.found.push({ w: w, seq: cube.place[w].slice(), ci: cube.words.indexOf(w), t0: 0 }); });
   if (!replay) { SAVE.active = sy.id; if (!rec) SAVE.cubes[sy.id] = { found: [], done: false }; save(); }
   renderSaying(); updateHint(); $('bhint').classList.remove('pulse');
@@ -373,10 +370,16 @@ function resume() { launch(byId[SAVE.active], false); camPlay(); setMode('play')
 function goDone() {
   var sy = cube.saying; setMode('done');
   $('dtag').textContent = TRAD[sy.trad] + ' · ' + G.TIERS[sy.tier - 1].name; $('dsy').textContent = sy.text; $('dby').textContent = '— ' + sy.by;
+  var gn = $('dgain'); gn.textContent = cube.earned ? '+' + cube.earned + ' hint' : ''; gn.style.display = cube.earned ? 'block' : 'none';
 }
 function completeCube() {
   if (cube.tut) { return; }
-  if (!cube.replay) { var rec = SAVE.cubes[cube.saying.id]; rec.done = true; rec.found = cube.words.slice(); SAVE.active = null; save(); }
+  cube.earned = 0;
+  if (!cube.replay) {
+    var rec = SAVE.cubes[cube.saying.id], first = !rec.done;
+    rec.done = true; rec.found = cube.words.slice(); SAVE.active = null; save();
+    if (first) cube.earned = earnHint();
+  }
   Snd.chime(true);
   setTimeout(function () { if (cube && mode === 'play') goDone(); }, 1300);
 }
@@ -422,13 +425,20 @@ function viewForSeq(seq) { return G.viewFor(cube.geo, seq); }
 function softPitch(v) { return Math.abs(v.pitch) > 1.0 ? v.pitch * 0.9 : clamp(v.pitch * 0.5 + 0.22, -1.2, 1.2); }
 
 /* ---------- hints ---------- */
+// out of hints: the app will offer a short ad here (ads phase); for now, say how to earn one
+var noHintT = 0;
+function noHints() {
+  $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420);
+  capText('Complete a cube to earn a hint'); clearTimeout(noHintT);
+  noHintT = setTimeout(function () { if (mode === 'play') capOff(); }, 2600);
+}
 function updateHint() { $('hn').textContent = SAVE.hints.n; $('bhint').classList.toggle('zero', SAVE.hints.n <= 0); }
 function useHint() {
   Snd.wake();
   if (mode === 'tut' && tut) { tutHint(); return; }
   if (mode !== 'play' || !cube || anim) return;
   var tg = nextTarget(); if (!tg) return;
-  if (SAVE.hints.n <= 0) { $('bhint').style.animation = 'shake .4s'; setTimeout(function () { $('bhint').style.animation = ''; }, 420); return; }
+  if (SAVE.hints.n <= 0) { noHints(); return; }
   SAVE.hints.n--; save(); updateHint(); $('bhint').classList.remove('pulse');
   var seq = cube.place[tg], v = viewForSeq(seq[0]);
   cube.startCell = null; cube.hintCell = seq[0]; cube.hintUntil = performance.now() + 6000;
@@ -691,12 +701,12 @@ function frame(t) {
 }
 
 /* ---------- boot ---------- */
-refill(); setInterval(refill, 60000); document.addEventListener('visibilitychange', function () { if (!document.hidden) refill(); });
+updateHint();
 goStart(); requestAnimationFrame(frame);
 window.__mc = {
   get mode() { return mode; }, get cube() { return cube; }, get save() { return SAVE; }, get tut() { return tut; }, get view() { return { yaw: yaw, pitch: pitch }; },
   setView: function (y, p) { yaw = y; pitch = p; anim = null; }, tapCell: tapCell, project: function (c) { var p = projD(cube.geo.cells[c].p, cube.N); return { x: p.x, y: p.y, fac: FD[cube.geo.cells[c].f] }; },
   cellN: function (c) { var p = cube.geo.cells[c].p, N = cube.N; return [(p[0] - N) / N, (p[1] - N) / N, (p[2] - N) / N]; },
-  frontCube: function () { var b = null; swarm.forEach(function (c) { if (c.sx != null && !c.orb && (!b || c.sz > b.sz)) b = c; }); return { x: b.sx, y: b.sy }; }, ringDot: ringDot, tiltDot: tiltDot, refill: refill, launch: function (id) { launch(byId[id], false); camPlay(); setMode('play'); setView(yaw = -0.6, pitch = 0.5); }, get anim() { return !!anim; }
+  frontCube: function () { var b = null; swarm.forEach(function (c) { if (c.sx != null && !c.orb && (!b || c.sz > b.sz)) b = c; }); return { x: b.sx, y: b.sy }; }, ringDot: ringDot, tiltDot: tiltDot, HINTS: HINTS, launch: function (id) { launch(byId[id], false); camPlay(); setMode('play'); setView(yaw = -0.6, pitch = 0.5); }, get anim() { return !!anim; }
 };
 })();
